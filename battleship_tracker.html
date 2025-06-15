@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Battleship Tracker</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="My App">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #eef;
+      margin: 0;
+      padding: 10px;
+      text-align: center;
+    }
+
+    h1 {
+      font-size: 18px;
+      margin: 10px 0;
+    }
+
+    .grid-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 10px 0;
+    }
+
+    .label {
+      font-weight: bold;
+      font-size: 14px;
+      margin-bottom: 5px;
+    }
+
+    .grid-wrapper {
+      display: grid;
+      grid-template-columns: 18px repeat(10, 28px);
+      grid-template-rows: 18px repeat(10, 28px);
+      gap: 1px;
+      margin-top: 4px;
+      touch-action: manipulation;
+    }
+
+    .cell, .label-cell {
+      width: 28px;
+      height: 28px;
+      box-sizing: border-box;
+    }
+
+    .cell {
+      background-color: #ddd;
+      border: 1px solid #aaa;
+      cursor: pointer;
+    }
+
+    .ship {
+      background-color: #888;
+    }
+
+    .hit {
+      background-color: #ff4d4d;
+    }
+
+    .miss {
+      background-color: #4da6ff;
+    }
+
+    .sunk {
+      background-color: #000 !important;
+    }
+
+    .label-cell {
+      background: none;
+      text-align: center;
+      font-weight: bold;
+      font-size: 10px;
+      line-height: 18px;
+    }
+
+    .controls {
+      margin: 12px 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button {
+      width: 90%;
+      max-width: 300px;
+      padding: 8px;
+      font-size: 14px;
+      border-radius: 4px;
+      border: none;
+      background-color: #007bff;
+      color: white;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background-color: #0056b3;
+    }
+  </style>
+</head>
+<body>
+
+<h1>Battleship Tracker</h1>
+
+<div class="grid-container">
+  <div class="label">Opponent's Grid</div>
+  <div id="opponentGrid" class="grid-wrapper"></div>
+</div>
+
+<div class="controls">
+  <button onclick="placeShipsRandomly()">Random Ship Placement</button>
+  <button onclick="lockShips()">Lock Ships</button>
+  <button onclick="resetBoard()">Reset Board</button>
+</div>
+
+<div class="grid-container">
+  <div class="label">Your Grid</div>
+  <div id="playerGrid" class="grid-wrapper"></div>
+</div>
+
+<script>
+  const cols = [...Array(10).keys()].map(i => (i + 1).toString());
+  const rows = 'ABCDEFGHIJ'.split('');
+
+  const playerGrid = document.getElementById('playerGrid');
+  const opponentGrid = document.getElementById('opponentGrid');
+
+  const shipTypes = [
+    { name: 'Carrier', size: 5 },
+    { name: 'Battleship', size: 4 },
+    { name: 'Cruiser', size: 3 },
+    { name: 'Submarine', size: 3 },
+    { name: 'Destroyer', size: 2 }
+  ];
+
+  let playerCells = [];
+  let opponentCells = [];
+  let ships = [];
+  let placingShips = true;
+
+  function createLabeledGrid(wrapper, cellsArray, onClickHandler) {
+    wrapper.innerHTML = '';
+    for (let row = -1; row < 10; row++) {
+      for (let col = -1; col < 10; col++) {
+        const div = document.createElement('div');
+        if (row === -1 && col === -1) {
+          div.classList.add('label-cell');
+        } else if (row === -1) {
+          div.textContent = cols[col];
+          div.classList.add('label-cell');
+        } else if (col === -1) {
+          div.textContent = rows[row];
+          div.classList.add('label-cell');
+        } else {
+          div.classList.add('cell');
+          const idx = row * 10 + col;
+          div.dataset.index = idx;
+          div.addEventListener('click', () => onClickHandler(div));
+          cellsArray.push(div);
+        }
+        wrapper.appendChild(div);
+      }
+    }
+  }
+
+  function initGrids() {
+    playerCells = [];
+    opponentCells = [];
+    createLabeledGrid(playerGrid, playerCells, handlePlayerCellClick);
+    createLabeledGrid(opponentGrid, opponentCells, handleOpponentCellClick);
+  }
+
+  initGrids();
+
+  function placeShip(startIndex, size, isHorizontal) {
+    const positions = [];
+    for (let i = 0; i < size; i++) {
+      let idx = isHorizontal ? startIndex + i : startIndex + i * 10;
+      positions.push(idx);
+    }
+
+    if (!validateShip(positions, isHorizontal)) return false;
+
+    positions.forEach(idx => playerCells[idx].classList.add('ship'));
+    ships.push({ positions, size });
+    return true;
+  }
+
+  function validateShip(positions, isHorizontal) {
+    return positions.every(idx =>
+      idx >= 0 && idx < 100 &&
+      !playerCells[idx].classList.contains('ship') &&
+      (isHorizontal ? Math.floor(idx / 10) === Math.floor(positions[0] / 10) : true)
+    );
+  }
+
+  function placeShipsRandomly() {
+    clearGridOnly();
+    for (let ship of shipTypes) {
+      let placed = false;
+      while (!placed) {
+        const index = Math.floor(Math.random() * 100);
+        const horizontal = Math.random() < 0.5;
+        placed = placeShip(index, ship.size, horizontal);
+      }
+    }
+  }
+
+  function clearGridOnly() {
+    playerCells.forEach(c => c.classList.remove('ship', 'hit', 'miss', 'sunk'));
+    opponentCells.forEach(c => c.classList.remove('hit', 'miss'));
+    ships = [];
+    placingShips = true;
+  }
+
+  function lockShips() {
+    if (ships.length < shipTypes.length) {
+      alert("Place all ships before starting!");
+      return;
+    }
+    placingShips = false;
+    alert("Ships locked. Start tracking hits!");
+  }
+
+  function resetBoard() {
+    playerCells.forEach(cell => {
+      cell.classList.remove('hit', 'miss', 'sunk');
+    });
+    opponentCells.forEach(cell => {
+      cell.classList.remove('hit', 'miss');
+    });
+  }
+
+  function handleOpponentCellClick(cell) {
+    if (cell.classList.contains('miss')) {
+      cell.classList.remove('miss');
+      cell.classList.add('hit');
+    } else if (cell.classList.contains('hit')) {
+      cell.classList.remove('hit');
+    } else {
+      cell.classList.add('miss');
+    }
+  }
+
+  function handlePlayerCellClick(cell) {
+    if (placingShips) return;
+
+    const index = parseInt(cell.dataset.index);
+
+    if (cell.classList.contains('miss')) {
+      cell.classList.remove('miss');
+      cell.classList.add('hit');
+    } else if (cell.classList.contains('hit')) {
+      cell.classList.remove('hit');
+    } else {
+      cell.classList.add('miss');
+    }
+
+    updateSunkShips();
+  }
+
+  function updateSunkShips() {
+    ships.forEach(ship => {
+      const isSunk = ship.positions.every(idx => playerCells[idx].classList.contains('hit'));
+      ship.positions.forEach(idx => {
+        if (isSunk) {
+          playerCells[idx].classList.add('sunk');
+        } else {
+          playerCells[idx].classList.remove('sunk');
+        }
+      });
+    });
+  }
+</script>
+
+</body>
+</html>
